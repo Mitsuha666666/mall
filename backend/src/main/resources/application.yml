@@ -1,0 +1,55 @@
+server:
+  port: 8080                     # 后端接口统一走 http://localhost:8080
+
+# 【配置优先级（高→低）：环境变量 > 这个文件】
+# Spring Boot 约定的"松散绑定"：SPRING_DATASOURCE_URL 环境变量
+# 会覆盖下面的 spring.datasource.url，Docker 容器里就是这么注入 mysql:3306 的。
+# 本地开发不设环境变量 → 用下面这份；容器里 compose 注入环境变量 → 自动切换。
+# 好处：同一个 jar 镜像，开发连 localhost、容器连服务名，配置跟着环境走，镜像不用重打。
+
+spring:
+  application:
+    name: mall-backend           # 服务名（打日志、以后上微服务注册中心都用得到）
+
+  # ---------- MySQL：数据"存"在 MySQL ----------
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # useUnicode/characterEncoding：中文不乱码
+    # serverTimezone：时区对齐东八区
+    # useSSL=false/allowPublicKeyRetrieval：本地开发免证书麻烦
+    # 3307：Docker MySQL 映射到本机的端口（3306 被你本机的 MySQL 服务占了，见 docker-compose.yml）
+    url: jdbc:mysql://localhost:3307/mall?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: root123            # 和 docker-compose.yml 里 MYSQL_ROOT_PASSWORD 保持一致
+
+  # ---------- Redis：数据"快"在 Redis ----------
+  data:
+    redis:
+      host: localhost            # Docker 端口映射到了本机，所以填 localhost
+      port: 6379
+      password:                  # 本地学习不设密码，留空（生产环境必须设）
+      database: 0                # Redis 自带 16 个逻辑库（0~15），默认用 0 号
+      timeout: 5s                # 命令超时：5 秒没响应就报错，避免请求线程卡死
+      lettuce:
+        pool:                    # 连接池：预先留几条"热连接"复用，省去反复握手的开销
+          max-active: 8          # 最多 8 条连接
+          max-idle: 8            # 空闲时最多保留 8 条
+          min-idle: 2            # 空闲时至少保留 2 条（来了请求立刻能用）
+          max-wait: -1ms         # 取不到连接时一直等（-1 = 不限时）
+
+# ---------- MyBatis-Plus ----------
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl   # 控制台打印每条执行的 SQL —— 学习阶段超有用，看清 MyBatis-Plus 替你生成了什么
+    map-underscore-to-camel-case: true                      # 数据库 user_name 自动映射到 Java 驼峰 userName
+  global-config:
+    db-config:
+      id-type: auto              # 主键交给数据库自增（雪花 ID 是进阶话题，先不引入）
+
+# ---------- 本项目自定义配置（前缀 mall 是我们自己起的） ----------
+mall:
+  jwt:
+    # 签名密钥：HS256 算法要求至少 32 字节。生产环境必须通过 MALL_JWT_SECRET 环境变量覆盖，
+    # 不要使用仓库里的开发默认值。
+    secret: ${MALL_JWT_SECRET:mall-lite-2026-learning-secret-key-0123456789abcdef}
+    expire-seconds: 7200         # 登录有效期 2 小时（和 Redis 里 token 的 TTL 同步）

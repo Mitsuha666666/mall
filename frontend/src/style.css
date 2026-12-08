@@ -1,0 +1,7 @@
+/* 全局样式：只留极简重置，视觉交给 Element Plus */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  background: #f5f7fa;
+}
+a { color: inherit; }

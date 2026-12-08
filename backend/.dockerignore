@@ -1,0 +1,6 @@
+# 不进 Docker 构建上下文：
+#   target/ 是本机的编译产物，容器里会重新 mvn package 生成（不拷旧的，避免混入过期 class）
+#   app.log 是运行日志，跟构建无关
+target
+app.log
+*.md

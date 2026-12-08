@@ -1,0 +1,8 @@
+# 不进 Docker 构建上下文的文件 —— 两个目的：
+#   ① node_modules 绝对不能进（Windows 的依赖进了 Linux 容器就是垃圾，
+#      还会覆盖 npm ci 刚装好的 → 构建必炸）
+#   ② 构建上下文越小，docker build 上传越快
+node_modules
+dist
+vite.log
+*.md

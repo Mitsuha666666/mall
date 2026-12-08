@@ -1,0 +1,94 @@
+# 一键启动全栈：Nginx(前端) + 后端 + MySQL + Redis
+#   启动：docker compose up -d
+#   停止：docker compose down        （数据保留在数据卷里）
+#   清空数据重来：docker compose down -v
+#
+# 【容器网络】同一个 compose 的服务在一个虚拟内网里，互相称呼用【服务名】：
+#   后端连数据库写 mysql:3306（不是 localhost！容器里的 localhost 是"我自己"）
+#   Nginx 反代写 http://mall-backend:8080
+#   端口映射（"3307:3306"）只管"宿主机 → 容器"这条路，容器之间直连服务名+容器内端口
+services:
+
+  mysql:
+    image: mysql:8.0                 # 用什么镜像（Docker Hub 上的官方镜像）
+    container_name: mall-mysql       # 容器起个固定名字，方便 docker logs mall-mysql 看日志
+    ports:
+      # 宿主机端口:容器内端口。本机 3306 已被本地安装的 MySQL 服务占用，
+      # 所以容器的 3306 映射到本机 3307 —— 两个 MySQL 井水不犯河水
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root123   # root 密码（本地学习环境用简单密码，生产环境绝不这样）
+      MYSQL_DATABASE: mall           # 启动时自动创建 mall 库，省一步手工建库
+      TZ: Asia/Shanghai              # 时区统一成东八区，不然订单时间会差 8 小时
+    volumes:
+      - mall-mysql-data:/var/lib/mysql          # 命名数据卷：容器删了数据也不丢
+      - ./sql:/docker-entrypoint-initdb.d       # 首次启动自动执行 sql/ 目录下的 .sql 脚本
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci  # 默认字符集 utf8mb4（支持 emoji）
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot123"]
+      interval: 5s
+      timeout: 3s
+      retries: 10                    # 每 5 秒探活一次，连续 10 次失败才算不健康
+
+  redis:
+    image: redis:7-alpine            # alpine 版镜像更小（~10MB）
+    container_name: mall-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes   # 开启 AOF 持久化：重启不丢数据（先有个印象，后面讲）
+    volumes:
+      - mall-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- 后端：用 backend/Dockerfile 现场构建镜像再启动 ----------
+  backend:
+    build:
+      context: ./backend             # 构建上下文 = backend/ 目录（Dockerfile 里 COPY 的根）
+    image: mall-backend:1.0          # 构建出的镜像打个名字，下次 up 直接复用不重构建
+    container_name: mall-backend
+    ports:
+      - "8080:8080"                  # 开发调试用（curl 直连）；生产可以把这行删掉，只留 Nginx 入口
+    environment:
+      # 【配置跟着环境走】松散绑定覆盖 application.yml：
+      #   SPRING_DATASOURCE_URL → spring.datasource.url
+      # 注意端口是 3306（容器内端口），主机名是 mysql（服务名）
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/mall?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123
+      SPRING_DATA_REDIS_HOST: redis  # 同理：localhost → redis 服务名
+      SPRING_DATA_REDIS_PORT: "6379"
+      TZ: Asia/Shanghai
+    depends_on:
+      mysql:
+        condition: service_healthy   # 等 MySQL 探活通过再启动（不然启动即连库失败）
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # 后端自己的探活：8080 能响应才算健康（给 nginx 的 depends_on 用）
+      # 【为什么用 wget 不用 curl？】alpine 精简镜像里没有 curl（第一次部署就踩了这个坑），
+      # 但 busybox 自带 wget —— 探活命令要挑"镜像里一定有的工具"。
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/api/category/tree || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # ---------- Nginx：前端静态文件 + 反向代理 ----------
+  nginx:
+    build:
+      context: ./frontend            # 用 frontend/Dockerfile（Node 构建 + Nginx 运行）
+    image: mall-nginx:1.0
+    container_name: mall-nginx
+    ports:
+      - "80:80"                      # 对外唯一入口：http://localhost
+    depends_on:
+      backend:
+        condition: service_healthy   # 后端就绪再开门，避免用户第一波请求撞上"后端还没起"
+    restart: unless-stopped          # 意外退出自动拉起（比 always 温柔：手动 stop 不会复活）
+
+volumes:
+  mall-mysql-data:                   # 声明两个命名数据卷
+  mall-redis-data:

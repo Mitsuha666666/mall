@@ -1,0 +1,15 @@
+# Java 构建产物
+backend/target/
+*.class
+
+# IDE 文件
+.idea/
+*.iml
+.vscode/
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+
+# 日志
+*.log

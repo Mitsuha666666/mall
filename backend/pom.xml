@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- parent：继承 Spring Boot 的"依赖版本大管家"。
+         好处：spring-boot-starter-* 的版本号都不用自己写，
+         Boot 官方测试过一整套互相兼容的版本组合，避免"版本打架"。 -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.5.3</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>mall-backend</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <name>mall-backend</name>
+    <description>mall-lite 轻量电商商城 - 后端服务</description>
+
+    <properties>
+        <!-- 编译目标是 Java 17（LTS，企业主流），你机器上的 JDK 24 可以向下编译 -->
+        <java.version>17</java.version>
+        <!-- 非 Boot 官方管理的依赖，版本号自己维护在一个地方，方便升级 -->
+        <mybatis-plus.version>3.5.7</mybatis-plus.version>
+        <jjwt.version>0.12.6</jjwt.version>
+    </properties>
+
+    <dependencies>
+        <!-- 1. Web 启动器：内嵌 Tomcat + Spring MVC，写 @RestController 就能接收 HTTP 请求 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- 2. 参数校验：@Valid + @NotBlank 等注解（Phase 1 注册接口要用） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- 3. Redis 启动器：Spring 操作 Redis 的官方封装（本项目核心学习对象） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <!-- 4. 连接池：Redis 连接复用，不每来一个请求就新建一条连接（配合下面 yml 里的 pool 配置） -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+        </dependency>
+
+        <!-- 5. MyBatis-Plus：MyBatis 的增强版（单表 CRUD 不用手写 XML，复杂 SQL 照样写） -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+
+        <!-- 6. MySQL 驱动：JDBC 连接 MySQL 用 -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- 7. Lombok：@Data 自动生成 getter/setter/toString，少写几百行样板代码 -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- 8. 测试套件 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 9. JWT：登录令牌的生成与校验（api/impl/jackson 三件套是 jjwt 官方要求的组合） -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- 10. BCrypt 密码加密：只引 spring-security 的 crypto 小模块，
+             不引全套 Spring Security（全套是过滤器链+权限框架，现在用不上，等进阶再学） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 【重要】JDK 23+ 的 javac 默认不再自动运行注解处理器，
+                 不显式配置的话 Lombok 的 @Data 会【静默失效】：
+                 编译不报错，但 getter/setter 根本没生成，运行时 Jackson 序列化直接 406。
+                 proc=full + annotationProcessorPaths = 明确告诉编译器用 Lombok 处理注解。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <proc>full</proc>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <!-- 版本由 spring-boot-starter-parent 统一管理 -->
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+
+            <!-- 打包插件：mvn package 出一个可直接 java -jar 运行的 fat-jar（Phase 7 做 Docker 镜像要用） -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <!-- Lombok 只在编译期用，不打包进运行时 -->
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
